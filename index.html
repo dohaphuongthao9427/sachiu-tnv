@@ -296,6 +296,15 @@ td.rk{white-space:nowrap;font-weight:700}
 .warnbox{background:var(--bad-soft);color:#7f1d1d;border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.5}
 .warnbox ul{margin:6px 0 6px 18px;padding:0}
 @media (max-width:720px){.vas{max-width:120px}}
+/* hướng dẫn sử dụng */
+.hrole{display:inline-block;color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;vertical-align:3px;margin-left:6px}
+.hlist{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.hitem{display:grid;grid-template-columns:200px 1fr;gap:14px;align-items:start;padding:12px 14px;border-radius:16px;background:var(--bg);box-shadow:var(--sunk)}
+.hb span{display:inline-block;background:#fff;color:var(--pri);font-weight:600;border-radius:12px;padding:6px 12px;box-shadow:var(--clay-sm);font-size:13.5px}
+@media (max-width:560px){.hitem{grid-template-columns:1fr;gap:6px}}
+.tour-block{position:fixed;inset:0;z-index:200}
+.tour-hole{position:fixed;z-index:201;border-radius:16px;box-shadow:0 0 0 9999px rgba(15,23,42,.55),0 0 0 3px #fbbf24;transition:all .25s ease;pointer-events:none}
+.tour-tip{position:fixed;z-index:202;width:min(340px,calc(100vw - 20px));background:#fff;border-radius:20px;padding:16px 18px;box-shadow:0 18px 40px rgba(15,23,42,.3);transition:left .25s,top .25s}
 </style>
 </head>
 <body>
@@ -507,6 +516,7 @@ function renderChangePw(first){
   };
 }
 async function logout(silent){
+  if(S.tour){ S.tour = null; const t = $('#tour'); if(t) t.remove(); } S.tourChecked = false;
   if(S.viewAs){ S.viewAs = null; S.boot = S.realBoot; }
   if(!silent){ try{ await api('logout'); }catch(e){} }
   S.token = null; S.boot = null; LS.set('sachiu_token', null); LS.set('sachiu_boot', null); renderLogin();
@@ -536,6 +546,7 @@ function render(){
     <div class="brand"><span class="logo">S</span>SACHIU <small>Quản lý TNV</small></div><div class="ptitle">${esc((ts.find(t => t[0] === S.tab) || [])[1] || '')}</div><div class="sp"></div>
     <div class="who">${esc(b.me.ho_ten)}<br><small>${ROLE[b.me.vai_tro]||''}</small></div>
     ${isQL() && !S.viewAs ? `<select class="i vas" onchange="viewAs(this.value)" title="Xem hệ thống dưới góc nhìn của một thành viên"><option value="">👁 Xem như thành viên…</option>${b.users.filter(u => u.vai_tro !== 'QL' && u.trang_thai !== 'Khoa').sort((x, y) => x.ho_ten.localeCompare(y.ho_ten, 'vi')).map(u => `<option value="${esc(u.username)}">${esc(u.ho_ten)}</option>`).join('')}</select>` : ''}
+    <button title="Hướng dẫn" onclick="openHelp()">❓</button>
     <button title="Tải lại" onclick="load()">⟳</button>
     <button title="Đổi mật khẩu" onclick="S.pwOld='';renderChangePw(false)">🔑</button>
     <button title="Đăng xuất" onclick="logout()">Thoát</button>
@@ -543,6 +554,7 @@ function render(){
   <nav class="tabs"><div class="sbrand"><span class="logo">S</span><div><b>SACHIU</b><span>Quản lý TNV</span></div></div>${ts.map(t => `<button class="tab ${S.tab===t[0]?'on':''}" onclick="go('${t[0]}')">${ICON[t[0]]||''}<span>${t[1]}</span>${c[t[0]]?`<span class="n">${c[t[0]]}</span>`:''}</button>`).join('')}<div class="sfoot"><b>${esc(b.me.ho_ten)}</b>${ROLE[b.me.vai_tro]||''}</div></nav>
   <main id="main" class="${S.tab==='cho'?'wide':''}">${S.viewAs ? `<div class="vbar"><span>👁 Đang xem góc nhìn của <b>${esc(b.me.ho_ten)}</b> (${ROLE[b.me.vai_tro]||''}) – chỉ xem, không thao tác được.</span><button class="btn sm pri" onclick="exitViewAs()">Thoát chế độ xem</button></div>` : ''}${view()}</main>`;
   afterRender();
+  maybeTour(); if(S.tour) tourPlace();
 }
 function go(t){ S.tab = t; LS.set('sachiu_tab', t); render(); window.scrollTo(0,0); if(Date.now() - S.lastLoad > 10000) load(true); }
 function view(){
@@ -1389,6 +1401,174 @@ function ganttClick(id){
     <div class="actions">${mine && !isLocked(mine) ? `<button class="btn pri" onclick="closeModal();openSubmit('${mine.id}')">Nộp sản phẩm</button>` : ''}
     ${!mine && t.trang_thai==='Mo' && t.so_nhan < (num(t.so_nguoi)||1) ? `<button class="btn pri" onclick="closeModal();claim('${t.id}')">Nhận việc</button>` : ''}
     <button class="btn" onclick="closeModal()">Đóng</button></div>`);
+}
+
+// ======================= HƯỚNG DẪN SỬ DỤNG ==============
+// Nội dung hướng dẫn theo vai trò: TNV, Trưởng ban, Host (Quản lý xem bản của Host).
+function helpRole(){ if(!S.boot) return 'tnv'; return (isQL() || myHost().length) ? 'host' : myTb().length ? 'tb' : 'tnv'; }
+const HELP_ROLE = { tnv: ['Tình nguyện viên', '#059669'], tb: ['Trưởng ban', '#d97706'], host: ['Host', '#4f46e5'] };
+// Mỗi mục: [nút/khu vực, ý nghĩa, cách làm]; who: chỉ hiện cho các vai trò này
+function helpData(){
+  const r = helpRole(), tb = r === 'tb', host = r === 'host';
+  const S_ = [
+    { id: 'start', icon: '👋', title: 'Bắt đầu', items: [
+      ['Đăng nhập', 'Vào hệ thống bằng tên đăng nhập (thường là MSSV) và mật khẩu Quản lý gửi qua email.', 'Lần đầu đăng nhập, hệ thống bắt đổi mật khẩu riêng (ít nhất 6 ký tự). Nhập sai 5 lần liên tiếp, tài khoản bị khóa 15 phút.'],
+      ['Quên mật khẩu', 'Lấy lại quyền truy cập.', 'Nhắn Quản lý để được cấp lại mật khẩu tạm, rồi đăng nhập và đổi lại mật khẩu riêng.'],
+      ['Menu bên trái', 'Các trang chính của hệ thống. Số đỏ cạnh tên trang là số việc cần bạn xử lý.', 'Bấm tên trang để chuyển. Trên điện thoại, menu nằm ở cuối màn hình.'],
+      ['Tên & vai trò', 'Góc trên bên phải (hoặc cuối menu) hiện họ tên và vai trò hiện tại của bạn.', host || tb ? 'Vai trò Host / Trưởng ban chỉ có hiệu lực trong chương trình bạn phụ trách và tự gỡ khi chương trình chuyển “Đã đóng”.' : 'Nếu được chọn làm Host hoặc Trưởng ban, vai trò sẽ đổi và có thêm trang mới.'],
+    ]},
+    { id: 'top', icon: '⚙️', title: 'Thanh trên cùng', items: [
+      ['❓', 'Mở hướng dẫn này bất cứ lúc nào.', 'Trong hướng dẫn có nút “Xem lại hướng dẫn nhanh” để chạy lại phần giới thiệu từng bước.'],
+      ['⟳', 'Tải lại dữ liệu mới nhất.', 'Dữ liệu cũng tự làm mới khi bạn chuyển trang. Bấm khi thấy thông tin chưa cập nhật.'],
+      ['🔑', 'Đổi mật khẩu.', 'Nhập mật khẩu hiện tại, mật khẩu mới 2 lần (ít nhất 6 ký tự), bấm Lưu mật khẩu.'],
+      ['Thoát', 'Đăng xuất.', 'Nhớ bấm khi dùng máy tính chung.'],
+    ]},
+    { id: 'viec', tab: 'viec', icon: '📋', title: 'Việc của tôi', intro: 'Danh sách việc bạn đã nhận hoặc được giao, kèm trạng thái và số giờ.', items: [
+      ['Đang làm · Chờ duyệt · Đã xong', 'Ba thẻ số liệu, đồng thời là bộ lọc danh sách.', 'Bấm vào thẻ để xem việc ở trạng thái đó. Thẻ đang chọn có dạng “lõm”.'],
+      ['Tổng giờ', 'Tổng số giờ học kỳ này (giờ việc × % hoàn thành + giờ họp có mặt).', 'Bấm để sang trang Tiến độ xem chi tiết.'],
+      ['Nhãn trạng thái', 'Đang làm → Chờ host chấm → Chờ QL duyệt → Đã duyệt. “Cần sửa” là bài bị trả về.', 'Nhãn deadline: vàng khi sắp hết hạn, đỏ khi đã quá hạn.'],
+      ['Chi tiết', 'Xem mô tả, yêu cầu của công việc.', 'Bấm chữ “Chi tiết” trên thẻ việc.'],
+      ['Nộp sản phẩm', 'Gửi bài cho Host chấm.', 'Dán link sản phẩm (Drive, Canva, Docs… nhớ mở quyền xem), ghi chú nếu cần, bấm Nộp. Việc chuyển sang “Chờ host chấm”.'],
+      ['Nộp lại', 'Sửa link khi bài đang chờ chấm.', 'Bấm Nộp lại, dán link mới. Bài “Cần sửa” cũng nộp lại theo cách này.'],
+      ['Mở sản phẩm', 'Mở link bạn đã nộp.', ''],
+      ['Bỏ nhận', 'Trả việc lại Danh mục cho người khác nhận.', 'Chỉ bỏ nhận được khi việc còn “Đang làm” và lấy từ Danh mục.'],
+      ['Ô ghi chú', 'Ô vàng là nhận xét của người chấm; ô xanh ghi “Giờ được tính = giờ × % hoàn thành”.', 'Đọc nhận xét để sửa bài khi bị trả về.'],
+    ]},
+    { id: 'cho', tab: 'cho', icon: '🗂️', title: 'Danh mục', intro: tb || host ? 'Bảng công việc của từng chương trình. Bạn vừa nhận việc như TNV, vừa sửa được việc trong phạm vi mình phụ trách.' : 'Bảng công việc của từng chương trình, nơi bạn tự nhận việc.', items: [
+      ['Ô chọn chương trình', 'Đổi chương trình đang xem. 🔵 đang diễn ra, 🟡 có việc trễ, 🔴 chương trình trễ hạn, 🟢 đã hoàn thành; “còn n việc trống” là số việc chưa đủ người.', 'Ô bên cạnh dùng để sắp xếp danh sách chương trình.'],
+      ['Thẻ số liệu', 'Tổng công việc, Đang làm, Chờ duyệt, Hoàn thành, Quá hạn của chương trình.', ''],
+      ['Bộ lọc', '“Tất cả ban / ban…”, “Còn trống người”, “Việc của tôi”, “Theo giai đoạn / ban / nhóm việc”.', tb ? 'Ban có dấu ★ là ban bạn làm trưởng ban.' : 'Dùng “Còn trống người” để tìm việc nhận được.'],
+      ['Nhận', 'Nhận một việc còn chỗ trống.', 'Bấm Nhận ở cột Người phụ trách. Việc chuyển sang “Việc của tôi”, dòng của bạn được tô vàng.'],
+      ['Cột Tiến độ (dòng của bạn)', 'Cập nhật trạng thái nhanh.', 'Chọn “Đã xong – chờ chấm” để báo hoàn thành (tương đương nộp bài).'],
+      ['Cột Link sản phẩm (dòng của bạn)', 'Dán link ngay trên bảng.', 'Dán xong bấm ra ngoài: ô vàng là đang lưu, xanh là đã lưu, đỏ là lỗi.'],
+      ...(tb ? [['Ô sửa được (ban ★)', 'Sửa trực tiếp tên, chi tiết, giờ, ngày, số người của việc thuộc ban mình.', 'Gõ rồi bấm ra ngoài là tự lưu.'], ['+ Thêm dòng', 'Tạo nhanh một việc mới, tự gắn vào ban của bạn.', 'Sau đó sửa các ô của dòng mới.'], ['⋯', 'Mở form chi tiết: giao người, phân bổ giờ từng người.', '']] : []),
+      ...(host ? [['Ô sửa được', 'Host sửa được mọi ô của mọi việc trong chương trình mình.', 'Cột Ban chọn để chuyển việc sang ban khác.'], ['+ Thêm dòng', 'Tạo nhanh việc mới.', ''], ['⋯', 'Mở form chi tiết: giao người, phân bổ giờ, chấm bài.', ''], ['Lọc theo thành viên', 'Xem một người đang phụ trách những việc nào.', '']] : []),
+    ]},
+    { id: 'gantt', tab: 'gantt', icon: '📊', title: 'Tiến trình', intro: 'Sơ đồ thời gian (Gantt): mỗi thanh là một việc, đi từ ngày bắt đầu đến deadline.', items: [
+      ['⭐ Việc của tôi / chương trình', 'Chọn xem việc của riêng bạn hoặc cả chương trình.', ''],
+      ['Ẩn việc đã xong', 'Bỏ các việc đã hoàn thành cho gọn.', ''],
+      ['Màu thanh', 'Xám: chưa ai nhận · Xanh dương: đang làm · Cam: chờ chấm/duyệt · Xanh lá: hoàn thành · Đỏ: quá hạn.', 'Thanh viền vàng là việc của bạn; vạch đỏ dọc là hôm nay.'],
+      ['Bấm vào thanh', 'Xem chi tiết việc.', 'Từ đây có thể Nhận việc hoặc Nộp sản phẩm.'],
+    ]},
+    { id: 'hop', tab: 'hop', icon: '📅', title: 'Lịch họp', intro: 'Các buổi họp bạn được mời. Lời mời cũng được gửi vào Google Calendar qua email.', items: [
+      ['✓ Tham gia / ✗ Vắng', 'Xác nhận có đi họp hay không.', 'Bấm trước buổi họp. Đổi ý thì bấm lại lựa chọn kia.'],
+      ['Nhãn điểm danh', 'Sau buổi họp: Có mặt / Vắng có phép / Vắng.', 'Giờ họp “Có mặt” được cộng vào tổng giờ và tính chuyên cần.'],
+      ['📄 Biên bản họp', 'Mở biên bản do Host lưu.', ''],
+      ...(host ? [['+ Tạo buổi họp', 'Tạo buổi họp cho chương trình bạn làm Host.', 'Nhập tiêu đề, chọn chương trình, giờ, địa điểm/link, nội dung, chọn người mời → Lưu. Mọi người nhận lời mời Google Calendar.'],
+        ['x/y xác nhận', 'Số người đã xác nhận tham gia trên số người được mời.', ''],
+        ['Điểm danh', 'Ghi nhận ai có mặt.', 'Bấm “Tất cả có mặt” rồi sửa riêng người vắng (Có mặt / Có phép / Vắng), dán link biên bản, bấm Lưu điểm danh.'],
+        ['Sửa · Xóa', 'Sửa thông tin hoặc xóa buổi họp (xóa luôn sự kiện trên Calendar).', '']] : []),
+      ...(tb ? [['Tạo họp', 'Trưởng ban không tạo được buổi họp.', 'Nhờ Host của chương trình tạo.']] : []),
+    ]},
+    { id: 'tiendo', tab: 'tiendo', icon: '📈', title: tb || host ? 'Tổng hợp' : 'Tiến độ', intro: 'Theo dõi số giờ và các điều kiện xét Hoàn thành / Xuất sắc của học kỳ.', items: [
+      ['Tổng giờ & kết quả', 'Số giờ hiện có và nhãn Chưa đạt / Hoàn thành / Xuất sắc.', ''],
+      ['4 thanh điều kiện', '≥ 40 giờ · 3 bài truyền thông · 20 giờ trong 1 chương trình · chuyên cần họp ≥ 80%.', 'Ô vàng bên dưới ghi rõ bạn còn thiếu gì.'],
+      ['Ô số liệu', 'Giờ công việc, giờ họp, giờ đã nhận, giờ đã chấm, số việc đang làm, số lần trễ hạn.', ''],
+      ['Theo chương trình', 'Số giờ bạn có trong từng chương trình.', ''],
+      ...(tb || host ? [['Bảng tổng hợp đội', 'Giờ, bài TT, chuyên cần, trễ hạn, kết quả của mọi thành viên.', 'Bấm một dòng để xem chi tiết người đó. Ô học kỳ để xem học kỳ khác.'], ['Xuất CSV', 'Tải bảng tổng hợp về mở bằng Excel.', '']]
+        : [['Bảng xếp hạng', 'Thứ hạng theo tổng giờ; vương miện cho Top 3, dòng của bạn được tô xanh.', '']]),
+      ['Xuất sắc', 'Hoàn thành + (Top 2 hoặc là Host chương trình có điểm hài lòng > 4/5) + trễ deadline tối đa 1 lần.', ''],
+    ]},
+  ];
+  if(host) S_.push({ id: 'duyet', tab: 'duyet', icon: '✅', title: 'Duyệt', intro: 'Chấm bài đã nộp trong chương trình bạn làm Host. Bạn chấm trước, Quản lý duyệt hoặc chấm lại sau.', items: [
+    ['Chờ bạn chấm', 'Bài TNV đã nộp, đang chờ bạn. Số đỏ trên menu là số bài này.', 'Bạn không chấm được việc do chính mình làm.'],
+    ['🔗 Mở sản phẩm', 'Mở link bài nộp để xem.', ''],
+    ['Thanh % hoàn thành', 'Đánh giá mức hoàn thành, hệ thống tự đổi ra giờ (giờ × %).', 'Kéo thanh, bước 5%. Ở bước chấm không đổi được số giờ của việc.'],
+    ['Nhận xét', 'Góp ý gửi cho TNV.', 'Bắt buộc khi trả bài về.'],
+    ['Chấm – gửi Quản lý duyệt', 'Lưu % của bạn, chuyển bài sang “Chờ QL duyệt”. Giờ được tính tạm ngay.', 'Sau khi Quản lý duyệt thì không chấm lại được.'],
+    ['Trả về để sửa', 'Yêu cầu TNV làm lại; bài chuyển “Cần sửa”.', 'Ghi rõ cần sửa gì trong ô nhận xét trước khi bấm.'],
+    ['Chấm lại', 'Đổi % cho bài đã chấm nhưng Quản lý chưa duyệt.', 'Ở mục “Đã chấm – chờ Quản lý duyệt”.'],
+  ]});
+  if(tb || host) S_.push({ id: 'ql', tab: 'ql', icon: '🛠️', title: 'Quản lý', intro: host ? 'Chia ban, tạo việc, giao việc và phân bổ giờ cho chương trình bạn làm Host.' : 'Tạo việc, giao việc và phân bổ giờ cho ban bạn làm trưởng ban.', items: [
+    ...(host ? [['Ban & trưởng ban', 'Danh sách ban của chương trình.', ''], ['+ Thêm ban', 'Tạo ban mới.', 'Nhập tên ban, chọn trưởng ban, tick thành viên → Lưu. Trưởng ban tự được thêm vào ban.'], ['Tạo ban từ nhóm việc', 'Mỗi “nhóm việc” đang có thành một ban, tự gắn các việc chưa có ban.', 'Sau đó bấm Sửa từng ban để chọn trưởng ban.'], ['Xem việc · Sửa · Xóa (thẻ ban)', 'Mở việc của ban, sửa ban, hoặc xóa ban.', 'Xóa ban không xóa việc; việc trở thành “chưa có ban”.']] : []),
+    ['Công việc', 'Danh sách việc theo chương trình.', tb ? 'Chương trình có chữ “trưởng ban” là nơi bạn phụ trách; ô lọc ban mặc định chọn ban của bạn.' : 'Chọn chương trình và ban ở thanh công cụ.'],
+    ['+ Thêm việc', 'Tạo một việc kèm đầy đủ thông tin.', 'Nhập tên, mô tả, ban, giai đoạn, giờ chuẩn (bấm gợi ý giờ để điền nhanh), ngày bắt đầu, deadline, số người.'],
+    ['+ Thêm nhiều', 'Tạo nhiều việc một lần.', 'Mỗi dòng: Tên | giờ | deadline (dd/mm hh:mm) | số người | bắt đầu.'],
+    ['Bài truyền thông', 'Đánh dấu việc là 1 bài truyền thông hoàn chỉnh (hình + caption), dùng để xét đủ 3 bài.', ''],
+    ['Đưa lên Danh mục / Giao trực tiếp', 'Để TNV tự nhận, hoặc chọn sẵn người làm.', 'Giao trực tiếp: tick người ở mục “Giao cho” (thành viên ban xếp trước).'],
+    ['Ô giờ từng người', 'Phân bổ lại số giờ cho từng người trong việc.', 'Sửa số giờ là tự lưu. Người đã được chấm có 🔒, không đổi giờ được nữa.'],
+    ['+ Thêm người thực hiện · ✕', 'Thêm hoặc bỏ người khỏi việc.', ''],
+    ...(host ? [['Chấm (trong form việc)', 'Chấm nhanh bài đã nộp ngay trong form.', '']] : []),
+    ['Chương trình', 'Xem danh sách chương trình, host, số việc, số ban.', 'Tạo / đóng chương trình do Quản lý làm.'],
+  ]});
+  return S_;
+}
+function openHelp(focus){
+  const r = helpRole(), d = helpData(), rl = HELP_ROLE[r];
+  const cur = focus || (d.find(s => s.tab === S.tab) || d[0]).id;
+  modal(`Hướng dẫn sử dụng <span class="hrole" style="background:${rl[1]}">${rl[0]}</span>`, `
+    <div class="note info" style="white-space:normal">Bấm từng mục để xem ý nghĩa và cách dùng mỗi nút. Mục đang mở là trang bạn đang xem.</div>
+    <div class="actions"><button class="btn pri" onclick="closeModal();startTour()">▶ Xem lại hướng dẫn nhanh</button></div>
+    <div class="chips mt">${d.map(s => `<button class="chip ${s.id===cur?'on':''}" onclick="openHelp('${s.id}')">${s.icon} ${esc(s.title)}</button>`).join('')}</div>
+    ${d.filter(s => s.id === cur).map(s => `${s.intro ? `<p style="margin:0 0 8px">${esc(s.intro)}</p>` : ''}
+      ${s.tab && s.tab !== S.tab && tabs().some(t => t[0] === s.tab) ? `<p class="small"><a href="#" onclick="closeModal();go('${s.tab}');return false">→ Mở trang ${esc(s.title)}</a></p>` : ''}
+      <div class="hlist">${s.items.map(it => `<div class="hitem"><div class="hb"><span>${esc(it[0])}</span></div><div><div>${esc(it[1])}</div>${it[2] ? `<div class="small" style="margin-top:3px">${esc(it[2])}</div>` : ''}</div></div>`).join('')}</div>`).join('')}`, true);
+}
+// ---- Hướng dẫn nhanh từng bước (tự chạy ở lần đăng nhập đầu)
+function tourSteps(){
+  const r = helpRole(), name = (B().me.ho_ten || '').split(' ').pop();
+  const T = id => `.tab[onclick="go('${id}')"]`;
+  const st = [
+    { t: `Chào ${name}! 👋`, d: `Đây là SACHIU, nơi quản lý công việc và giờ tình nguyện. Bạn đang dùng với vai trò ${HELP_ROLE[r][0]}. Mất khoảng 1 phút để xem qua các nút chính.` },
+    { sel: T('viec'), t: 'Việc của tôi', d: 'Danh sách việc bạn đã nhận. Nộp sản phẩm và theo dõi trạng thái chấm ở đây.' },
+    { sel: '.stats', tab: 'viec', t: 'Thẻ số liệu = bộ lọc', d: 'Bấm Đang làm / Chờ duyệt / Đã xong để lọc danh sách. Thẻ Tổng giờ dẫn sang trang Tiến độ.' },
+    { sel: T('cho'), t: 'Danh mục', d: r === 'tnv' ? 'Bảng công việc của từng chương trình. Bấm “Nhận” để nhận việc còn trống; dán link sản phẩm ngay trên dòng của bạn.' : 'Bảng công việc của từng chương trình. Ngoài nhận việc, bạn sửa trực tiếp được các ô của việc mình phụ trách (tự lưu).' },
+    { sel: T('gantt'), t: 'Tiến trình', d: 'Sơ đồ thời gian của các việc. Màu đỏ là quá hạn, viền vàng là việc của bạn.' },
+    { sel: T('hop'), t: 'Lịch họp', d: r === 'host' ? 'Xác nhận tham dự, tạo buổi họp cho chương trình của bạn và điểm danh sau buổi họp.' : 'Bấm “✓ Tham gia” hoặc “✗ Vắng” cho mỗi buổi họp. Giờ họp có mặt được cộng vào tổng giờ.' },
+    { sel: T('tiendo'), t: r === 'tnv' ? 'Tiến độ' : 'Tổng hợp', d: r === 'tnv' ? 'Tổng giờ, các điều kiện Hoàn thành / Xuất sắc và bạn còn thiếu gì.' : 'Tiến độ của bạn và bảng tổng hợp giờ của cả đội.' },
+  ];
+  if(r === 'host') st.push({ sel: T('duyet'), t: 'Duyệt', d: 'Chấm % hoàn thành cho bài TNV đã nộp, hoặc trả về để sửa. Số đỏ là số bài đang chờ bạn. Quản lý sẽ duyệt sau.' });
+  if(r !== 'tnv') st.push({ sel: T('ql'), t: 'Quản lý', d: r === 'host' ? 'Chia ban, chọn trưởng ban, tạo việc, giao việc và phân bổ giờ trong chương trình bạn làm Host.' : 'Tạo việc, giao việc và phân bổ giờ cho ban bạn làm trưởng ban (đánh dấu ★).' });
+  st.push({ sel: '.top button[title="Tải lại"]', t: 'Tải lại', d: 'Lấy dữ liệu mới nhất khi thấy thông tin chưa cập nhật.' });
+  st.push({ sel: '.top button[title="Đổi mật khẩu"]', t: 'Đổi mật khẩu', d: 'Đổi mật khẩu bất cứ lúc nào. Nút “Thoát” bên cạnh để đăng xuất.' });
+  st.push({ sel: '.top button[title="Hướng dẫn"]', t: 'Cần xem lại?', d: 'Bấm ❓ để mở hướng dẫn chi tiết ý nghĩa từng nút của mọi trang, hoặc chạy lại phần giới thiệu này.' });
+  return st;
+}
+function startTour(){
+  if(!S.boot) return;
+  S.tour = { i: 0, steps: tourSteps() };
+  closeModal(); tourShow();
+}
+function tourEnd(){
+  S.tour = null; const el = $('#tour'); if(el) el.remove();
+  LS.set('sachiu_tour_' + B().me.username, '1');
+}
+function tourGo(d){ if(!S.tour) return; S.tour.i += d; if(S.tour.i >= S.tour.steps.length || S.tour.i < 0) return tourEnd(); tourShow(); }
+function tourShow(){
+  const tr = S.tour; if(!tr) return;
+  const s = tr.steps[tr.i];
+  if(s.tab && S.tab !== s.tab) go(s.tab);
+  let el = s.sel ? document.querySelector(s.sel) : null;
+  if(s.sel && (!el || !el.getClientRects().length)){ tr.steps.splice(tr.i, 1); if(tr.i >= tr.steps.length) return tourEnd(); return tourShow(); }
+  if(el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  let box = $('#tour');
+  if(!box){ box = document.createElement('div'); box.id = 'tour'; document.body.appendChild(box); }
+  const n = tr.steps.length, last = tr.i === n - 1;
+  box.innerHTML = `<div class="tour-block"></div><div class="tour-hole"></div><div class="tour-tip">
+    <div class="small">Bước ${tr.i + 1}/${n}</div><b style="font-size:16px">${esc(s.t)}</b><p style="margin:6px 0 12px">${esc(s.d)}</p>
+    <div class="row sb"><button class="btn sm" onclick="tourEnd()">Bỏ qua</button><span class="row">${tr.i ? '<button class="btn sm" onclick="tourGo(-1)">‹ Trước</button>' : ''}<button class="btn sm pri" onclick="tourGo(1)">${last ? 'Bắt đầu dùng' : 'Tiếp ›'}</button></span></div></div>`;
+  tourPlace();
+}
+function tourPlace(){
+  const box = $('#tour'); if(!box || !S.tour) return;
+  const s = S.tour.steps[S.tour.i], el = s.sel ? document.querySelector(s.sel) : null;
+  const hole = box.querySelector('.tour-hole'), tip = box.querySelector('.tour-tip');
+  const W = innerWidth, H = innerHeight, tw = tip.offsetWidth, th = tip.offsetHeight;
+  if(!el){ hole.style.cssText = `left:${W/2}px;top:${H/2}px;width:0;height:0`; tip.style.left = (W - tw) / 2 + 'px'; tip.style.top = (H - th) / 2 + 'px'; return; }
+  const r = el.getBoundingClientRect(), p = 6;
+  hole.style.cssText = `left:${r.left - p}px;top:${r.top - p}px;width:${r.width + 2*p}px;height:${r.height + 2*p}px`;
+  let x, y;
+  if(r.right + 16 + tw < W && r.height < H * .5 && r.width < W * .5){ x = r.right + 16; y = r.top + r.height / 2 - th / 2; }   // bên phải
+  else if(r.bottom + 14 + th < H){ x = r.left + r.width / 2 - tw / 2; y = r.bottom + 14; }                                   // bên dưới
+  else { x = r.left + r.width / 2 - tw / 2; y = r.top - th - 14; }                                                          // bên trên
+  tip.style.left = Math.max(10, Math.min(W - tw - 10, x)) + 'px'; tip.style.top = Math.max(10, Math.min(H - th - 10, y)) + 'px';
+}
+addEventListener('resize', () => tourPlace());
+// Tự chạy ở lần đầu đăng nhập của mỗi tài khoản trên máy này
+function maybeTour(){
+  if(S.tourChecked || !S.boot || S.viewAs || window.NO_TOUR) return;
+  S.tourChecked = true;
+  if(!LS.get('sachiu_tour_' + B().me.username)) setTimeout(() => { if(!$('#modal').innerHTML) startTour(); }, 700);
 }
 
 // ======================= MODAL ==========================
