@@ -478,7 +478,7 @@ function renderLogin(err){
     <label class="f">Mật khẩu</label><input class="i" id="lp" type="password" autocomplete="current-password" required>
     <div class="err" id="le">${esc(err||'')}</div>
     <button class="btn pri" style="width:100%;padding:10px" id="lb">Đăng nhập</button>
-    <p class="small" style="margin-top:12px">Quên mật khẩu? Nhắn quản lý để được cấp lại.</p>
+    <p class="small" style="margin-top:12px">Quên mật khẩu? <a href="#" id="lfg" onclick="event.preventDefault();renderForgot($('#lu').value.trim())">Lấy lại qua email</a></p>
   </form></div>`;
   $('#lf').onsubmit = async e => {
     e.preventDefault();
@@ -490,6 +490,51 @@ function renderLogin(err){
       if(d.mustChange){ S.pwOld = p; renderChangePw(true); }
       else { S.boot = d.boot; S.lastLoad = Date.now(); saveBoot(); render(); }
     }catch(err){ $('#le').textContent = err.message; $('#lb').disabled = false; $('#lb').textContent = 'Đăng nhập'; }
+  };
+}
+// Quên mật khẩu: gửi mã 6 số về email đã đăng ký (hiệu lực 15 phút), nhập mã + mật khẩu mới
+function renderForgot(user){
+  closeModal();
+  $('#app').innerHTML = `
+  <div class="login"><form class="card" id="ff">
+    <h1><span class="logo">S</span>Quên mật khẩu</h1><p>Nhập tên đăng nhập, mã xác nhận sẽ được gửi về email bạn đã đăng ký.</p>
+    <label class="f">Tên đăng nhập (MSSV)</label><input class="i" id="fu" required autocomplete="username" value="${esc(user||'')}">
+    <div id="f2" class="hidden">
+      <label class="f">Mã xác nhận (6 số)</label><input class="i" id="fc" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      <label class="f">Mật khẩu mới (≥ 6 ký tự)</label><input class="i" id="fn" type="password" autocomplete="new-password">
+      <label class="f">Nhập lại mật khẩu mới</label><input class="i" id="fr" type="password" autocomplete="new-password">
+    </div>
+    <p class="small" id="fm" style="margin-top:10px"></p><div class="err" id="fe"></div>
+    <button class="btn pri" style="width:100%;padding:10px" id="fb">Gửi mã xác nhận</button>
+    <button type="button" class="btn hidden" style="width:100%;margin-top:8px" id="fs">Gửi lại mã</button>
+    <button type="button" class="btn" style="width:100%;margin-top:8px" id="fx">← Quay lại đăng nhập</button>
+  </form></div>`;
+  let step = 1;
+  const send = async () => {
+    const u = $('#fu').value.trim(); if(!u) return;
+    $('#fe').textContent = ''; $('#fb').disabled = $('#fs').disabled = true;
+    try{
+      const d = await api('forgotPassword', { username: u });
+      $('#fm').textContent = d.msg; step = 2;
+      $('#f2').classList.remove('hidden'); $('#fs').classList.remove('hidden');
+      $('#fu').readOnly = true; $('#fb').textContent = 'Đặt lại mật khẩu'; $('#fc').focus();
+    }catch(e){ $('#fe').textContent = e.message; }
+    $('#fb').disabled = $('#fs').disabled = false;
+  };
+  $('#fs').onclick = send;
+  $('#fx').onclick = () => { const u = $('#fu').value.trim(); renderLogin(); $('#lu').value = u; };
+  $('#ff').onsubmit = async e => {
+    e.preventDefault();
+    if(step === 1) return send();
+    $('#fe').textContent = '';
+    if(!/^\d{6}$/.test($('#fc').value.trim())){ $('#fe').textContent = 'Nhập đủ 6 số của mã xác nhận'; return; }
+    if($('#fn').value.length < 6){ $('#fe').textContent = 'Mật khẩu mới cần ít nhất 6 ký tự'; return; }
+    if($('#fn').value !== $('#fr').value){ $('#fe').textContent = 'Hai mật khẩu mới không khớp'; return; }
+    const u = $('#fu').value.trim(); $('#fb').disabled = true;
+    try{
+      const d = await api('resetWithCode', { username: u, code: $('#fc').value.trim(), new: $('#fn').value });
+      renderLogin(); $('#lu').value = u; $('#lp').focus(); toast(d.msg);
+    }catch(err){ $('#fe').textContent = err.message; $('#fb').disabled = false; }
   };
 }
 function renderChangePw(first){
@@ -1413,7 +1458,7 @@ function helpData(){
   const S_ = [
     { id: 'start', icon: '👋', title: 'Bắt đầu', items: [
       ['Đăng nhập', 'Vào hệ thống bằng tên đăng nhập (thường là MSSV) và mật khẩu Quản lý gửi qua email.', 'Lần đầu đăng nhập, hệ thống bắt đổi mật khẩu riêng (ít nhất 6 ký tự). Nhập sai 5 lần liên tiếp, tài khoản bị khóa 15 phút.'],
-      ['Quên mật khẩu', 'Lấy lại quyền truy cập.', 'Nhắn Quản lý để được cấp lại mật khẩu tạm, rồi đăng nhập và đổi lại mật khẩu riêng.'],
+      ['Quên mật khẩu → Lấy lại qua email', 'Tự đặt lại mật khẩu, không cần nhờ ai.', 'Ở màn hình đăng nhập bấm “Lấy lại qua email” → nhập MSSV → Gửi mã. Mở email (xem cả Spam), nhập mã 6 số (hiệu lực 15 phút) + mật khẩu mới → Đặt lại mật khẩu. Tài khoản chưa có email thì nhắn Quản lý.'],
       ['Menu bên trái', 'Các trang chính của hệ thống. Số đỏ cạnh tên trang là số việc cần bạn xử lý.', 'Bấm tên trang để chuyển. Trên điện thoại, menu nằm ở cuối màn hình.'],
       ['Tên & vai trò', 'Góc trên bên phải (hoặc cuối menu) hiện họ tên và vai trò hiện tại của bạn.', host || tb ? 'Vai trò Host / Trưởng ban chỉ có hiệu lực trong chương trình bạn phụ trách và tự gỡ khi chương trình chuyển “Đã đóng”.' : 'Nếu được chọn làm Host hoặc Trưởng ban, vai trò sẽ đổi và có thêm trang mới.'],
     ]},
