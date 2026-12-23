@@ -638,6 +638,12 @@ function vMine(){
   </div>
   ${list.length ? list.map(x => mineCard(x.p, x.t)).join('') : `<div class="empty">${S.filter==='dang' ? 'Bạn chưa có việc đang làm.<br><br><button class="btn pri" onclick="go(\'cho\')">Xem Danh mục</button>' : 'Chưa có việc nào ở mục này.'}</div>`}`;
 }
+// Link mở Google Calendar điền sẵn (dự phòng khi không nhận được lời mời)
+function gcalUrl(title, start, end, details, location){
+  const f = d => new Date(d).toISOString().replace(/[-:]|\.\d{3}/g, '');
+  return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action:'TEMPLATE', text:'[SACHIU] ' + title, dates: f(start) + '/' + f(end), details: details||'', location: location||'' });
+}
+function gcalBtn(url){ return `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener" title="Thêm vào Google Calendar của bạn">📅 Thêm vào lịch</a>`; }
 function mineCard(p, t){
   const st = stLabel(p.trang_thai);
   const ct = prog(t.ct_id);
@@ -651,6 +657,7 @@ function mineCard(p, t){
     <div class="actions">
       ${p.link?`<a class="btn sm" href="${esc(p.link)}" target="_blank" rel="noopener">Mở sản phẩm</a>`:''}
       ${!done?`<button class="btn sm pri" onclick="openSubmit('${p.id}')">${p.trang_thai==='ChoDuyet'?'Nộp lại':'Nộp sản phẩm'}</button>`:''}
+      ${['DaNhan','TraVe'].includes(p.trang_thai) && t.deadline && new Date(t.deadline) > Date.now() ? gcalBtn(gcalUrl('Hạn ' + fmt(t.deadline) + ': ' + t.ten, new Date(t.deadline) - 864e5, t.deadline, 'Chương trình: ' + (ct.ten||'') + '\nNộp sản phẩm: ' + location.origin)) : ''}
       ${p.trang_thai==='DaNhan' && t.trang_thai==='Mo'?`<button class="btn sm bad" onclick="unclaim('${p.id}')">Bỏ nhận</button>`:''}
     </div>
   </div>`;
@@ -804,7 +811,7 @@ function meetCard(m){
     ${m.noi_dung?`<div class="small" style="white-space:pre-wrap;margin-top:6px">${esc(m.noi_dung)}</div>`:''}
     ${m.bien_ban?`<div class="mt"><a href="${esc(m.bien_ban)}" target="_blank" rel="noopener">📄 Biên bản họp</a></div>`:''}
     <div class="actions">
-      ${me && !past ? `<div class="seg"><button class="${me.xac_nhan==='CoThamGia'?'on g':''}" onclick="rsvp('${m.id}','CoThamGia')">✓ Tham gia</button><button class="${me.xac_nhan==='KhongThamGia'?'on r':''}" onclick="rsvp('${m.id}','KhongThamGia')">✗ Vắng</button></div>` : ''}
+      ${me && !past ? `<div class="seg"><button class="${me.xac_nhan==='CoThamGia'?'on g':''}" onclick="rsvp('${m.id}','CoThamGia')">✓ Tham gia</button><button class="${me.xac_nhan==='KhongThamGia'?'on r':''}" onclick="rsvp('${m.id}','KhongThamGia')">✗ Vắng</button></div>${gcalBtn(gcalUrl(m.tieu_de, m.bat_dau, m.ket_thuc, m.noi_dung, m.dia_diem))}` : ''}
       ${(m.ct_id ? canEditCt(m.ct_id) : isQL()) ? `<span class="small" style="align-self:center">${m.so_xac_nhan}/${m.so_moi} xác nhận</span>
         <button class="btn sm" onclick="attendForm('${m.id}')">Điểm danh</button>
         <button class="btn sm" onclick="meetingForm('${m.id}')">Sửa</button>
@@ -1357,7 +1364,7 @@ function vConfig(){
     ${keys.map(k => `<label class="f">${esc(k)}</label>${String(c[k]).length > 60 ? `<textarea class="i cfg" data-k="${esc(k)}">${esc(c[k])}</textarea>` : `<input class="i cfg" data-k="${esc(k)}" value="${esc(c[k])}">`}`).join('')}
     <div class="actions"><button class="btn pri" onclick="saveCfg()">Lưu cấu hình</button></div></div>
   <div class="card"><h2>Thông báo</h2>
-    <p class="small"><b>Email</b>: gửi từ Gmail đang chạy hệ thống (giới hạn ~100 email/ngày với Gmail thường). <b>Lịch họp</b>: tự gửi lời mời Google Calendar nên điện thoại sẽ tự nhắc.<br>
+    <p class="small"><b>Email</b>: gửi từ Gmail đang chạy hệ thống (giới hạn ~100 email/ngày với Gmail thường). <b>Lịch họp</b>: tự gửi lời mời Google Calendar nên điện thoại sẽ tự nhắc. <b>Hạn công việc</b>: tự gửi lời mời Google Calendar trong vòng 1 giờ sau khi nhận / giao việc (tắt: LICH_DEADLINE = FALSE).<br>
     <b>Nhóm Telegram (tùy chọn)</b>: 1) Nhắn @BotFather → /newbot → lấy token, dán vào TELEGRAM_BOT_TOKEN và Lưu. 2) Thêm bot vào nhóm Telegram của đội, nhắn 1 tin bất kỳ trong nhóm. 3) Bấm "Tìm nhóm Telegram" và chọn nhóm.</p>
     <div class="actions"><button class="btn" onclick="testNoti()">Gửi thử thông báo</button><button class="btn" onclick="tgFind()">Tìm nhóm Telegram</button><button class="btn" onclick="act('refreshCache',{}, {msg:'Đã làm mới dữ liệu'})">Làm mới dữ liệu (sau khi sửa tay trong Sheet)</button></div>
     <div id="nres" class="small mt"></div></div>`;
@@ -1476,6 +1483,7 @@ function helpData(){
       ['Nộp sản phẩm', 'Gửi bài cho Host chấm.', 'Dán link sản phẩm (Drive, Canva, Docs… nhớ mở quyền xem), ghi chú nếu cần, bấm Nộp. Việc chuyển sang “Chờ host chấm”.'],
       ['Nộp lại', 'Sửa link khi bài đang chờ chấm.', 'Bấm Nộp lại, dán link mới. Bài “Cần sửa” cũng nộp lại theo cách này.'],
       ['Mở sản phẩm', 'Mở link bạn đã nộp.', ''],
+      ['📅 Thêm vào lịch', 'Đưa hạn nộp vào Google Calendar của bạn.', 'Hệ thống tự gửi lời mời lịch qua email trong vòng 1 giờ sau khi bạn nhận việc: bấm “Có” để nhận nhắc trước hạn 1 ngày. Chỉ dùng nút này khi không thấy lời mời, để tránh trùng.'],
       ['Bỏ nhận', 'Trả việc lại Danh mục cho người khác nhận.', 'Chỉ bỏ nhận được khi việc còn “Đang làm” và lấy từ Danh mục.'],
       ['Ô ghi chú', 'Ô vàng là nhận xét của người chấm; ô xanh ghi “Giờ được tính = giờ × % hoàn thành”.', 'Đọc nhận xét để sửa bài khi bị trả về.'],
     ]},
@@ -1497,6 +1505,7 @@ function helpData(){
     ]},
     { id: 'hop', tab: 'hop', icon: '📅', title: 'Lịch họp', intro: 'Các buổi họp bạn được mời. Lời mời cũng được gửi vào Google Calendar qua email.', items: [
       ['✓ Tham gia / ✗ Vắng', 'Xác nhận có đi họp hay không.', 'Bấm trước buổi họp. Đổi ý thì bấm lại lựa chọn kia.'],
+      ['📅 Thêm vào lịch', 'Đưa buổi họp vào Google Calendar của bạn.', 'Chỉ cần bấm khi không nhận được lời mời qua email.'],
       ['Nhãn điểm danh', 'Sau buổi họp: Có mặt / Vắng có phép / Vắng.', 'Giờ họp “Có mặt” được cộng vào tổng giờ và tính chuyên cần.'],
       ['📄 Biên bản họp', 'Mở biên bản do Host lưu.', ''],
       ...(host ? [['+ Tạo buổi họp', 'Tạo buổi họp cho chương trình bạn làm Host.', 'Nhập tiêu đề, chọn chương trình, giờ, địa điểm/link, nội dung, chọn người mời → Lưu. Mọi người nhận lời mời Google Calendar.'],
