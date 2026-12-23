@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SACHIU – Quản lý TNV</title>
 <meta name="theme-color" content="#f4f7fe">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="SACHIU">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d4a8f'/%3E%3Cpath d='M18 18h20a8 8 0 0 1 0 16H26a8 8 0 0 0 0 16h20' stroke='%23fff' stroke-width='6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -298,6 +300,12 @@ td.rk{white-space:nowrap;font-weight:700}
 @media (max-width:720px){.vas{max-width:120px}}
 /* hướng dẫn sử dụng */
 .hrole{display:inline-block;color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;vertical-align:3px;margin-left:6px}
+.nrow{padding:12px 14px;border-radius:16px;background:var(--bg);box-shadow:var(--sunk);margin-bottom:10px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between}
+.nrow small{display:block;color:var(--muted);font-weight:400;margin-top:2px}.nlab,.ntick{flex:1 1 220px}.nrow select.i{width:auto;flex:0 1 auto;min-width:130px;margin:0}
+.ntick{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.ntick input{width:20px;height:20px;flex:none;margin:1px 0 0;accent-color:var(--pri)}
+.nsel{display:flex;gap:10px;flex-wrap:wrap}.nh{margin:18px 0 10px;font-size:15px}.nsteps{margin:8px 0;padding-left:20px;line-height:1.7}
+.top button{position:relative}.ndot{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:#dc2626}
+@media (max-width:480px){.top{gap:6px;padding:10px 12px}.top button{padding:7px 9px}}
 .hlist{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 .hitem{display:grid;grid-template-columns:200px 1fr;gap:14px;align-items:start;padding:12px 14px;border-radius:16px;background:var(--bg);box-shadow:var(--sunk)}
 .hb span{display:inline-block;background:#fff;color:var(--pri);font-weight:600;border-radius:12px;padding:6px 12px;box-shadow:var(--clay-sm);font-size:13.5px}
@@ -563,7 +571,10 @@ function renderChangePw(first){
 async function logout(silent){
   if(S.tour){ S.tour = null; const t = $('#tour'); if(t) t.remove(); } S.tourChecked = false;
   if(S.viewAs){ S.viewAs = null; S.boot = S.realBoot; }
-  if(!silent){ try{ await api('logout'); }catch(e){} }
+  if(!silent){
+    try{ const sub = await pushSub(); if(sub) await sub.unsubscribe(); }catch(e){} // thoát thì máy này ngừng nhận tin của tài khoản cũ
+    try{ await api('logout'); }catch(e){}
+  }
   S.token = null; S.boot = null; LS.set('sachiu_token', null); LS.set('sachiu_boot', null); renderLogin();
 }
 
@@ -591,6 +602,7 @@ function render(){
     <div class="brand"><span class="logo">S</span>SACHIU <small>Quản lý TNV</small></div><div class="ptitle">${esc((ts.find(t => t[0] === S.tab) || [])[1] || '')}</div><div class="sp"></div>
     <div class="who">${esc(b.me.ho_ten)}<br><small>${ROLE[b.me.vai_tro]||''}</small></div>
     ${isQL() && !S.viewAs ? `<select class="i vas" onchange="viewAs(this.value)" title="Xem hệ thống dưới góc nhìn của một thành viên"><option value="">👁 Xem như thành viên…</option>${b.users.filter(u => u.vai_tro !== 'QL' && u.trang_thai !== 'Khoa').sort((x, y) => x.ho_ten.localeCompare(y.ho_ten, 'vi')).map(u => `<option value="${esc(u.username)}">${esc(u.ho_ten)}</option>`).join('')}</select>` : ''}
+    <button title="Thông báo" onclick="openNoti()">🔔${LS.get('sachiu_noti_seen') ? '' : '<span class="ndot"></span>'}</button>
     <button title="Hướng dẫn" onclick="openHelp()">❓</button>
     <button title="Tải lại" onclick="load()">⟳</button>
     <button title="Đổi mật khẩu" onclick="S.pwOld='';renderChangePw(false)">🔑</button>
@@ -1364,7 +1376,7 @@ function vConfig(){
     ${keys.map(k => `<label class="f">${esc(k)}</label>${String(c[k]).length > 60 ? `<textarea class="i cfg" data-k="${esc(k)}">${esc(c[k])}</textarea>` : `<input class="i cfg" data-k="${esc(k)}" value="${esc(c[k])}">`}`).join('')}
     <div class="actions"><button class="btn pri" onclick="saveCfg()">Lưu cấu hình</button></div></div>
   <div class="card"><h2>Thông báo</h2>
-    <p class="small"><b>Email</b>: gửi từ Gmail đang chạy hệ thống (giới hạn ~100 email/ngày với Gmail thường). <b>Lịch họp</b>: tự gửi lời mời Google Calendar nên điện thoại sẽ tự nhắc. <b>Hạn công việc</b>: tự gửi lời mời Google Calendar trong vòng 1 giờ sau khi nhận / giao việc (tắt: LICH_DEADLINE = FALSE).<br>
+    <p class="small"><b>Email</b>: gửi từ Gmail đang chạy hệ thống (giới hạn ~100 email/ngày với Gmail thường). <b>Lịch họp</b>: tự gửi lời mời Google Calendar nên điện thoại sẽ tự nhắc. <b>Thông báo điện thoại</b>: mỗi người tự bật và chọn cách nhận ở nút 🔔.<br>
     <b>Nhóm Telegram (tùy chọn)</b>: 1) Nhắn @BotFather → /newbot → lấy token, dán vào TELEGRAM_BOT_TOKEN và Lưu. 2) Thêm bot vào nhóm Telegram của đội, nhắn 1 tin bất kỳ trong nhóm. 3) Bấm "Tìm nhóm Telegram" và chọn nhóm.</p>
     <div class="actions"><button class="btn" onclick="testNoti()">Gửi thử thông báo</button><button class="btn" onclick="tgFind()">Tìm nhóm Telegram</button><button class="btn" onclick="act('refreshCache',{}, {msg:'Đã làm mới dữ liệu'})">Làm mới dữ liệu (sau khi sửa tay trong Sheet)</button></div>
     <div id="nres" class="small mt"></div></div>`;
@@ -1470,6 +1482,7 @@ function helpData(){
       ['Tên & vai trò', 'Góc trên bên phải (hoặc cuối menu) hiện họ tên và vai trò hiện tại của bạn.', host || tb ? 'Vai trò Host / Trưởng ban chỉ có hiệu lực trong chương trình bạn phụ trách và tự gỡ khi chương trình chuyển “Đã đóng”.' : 'Nếu được chọn làm Host hoặc Trưởng ban, vai trò sẽ đổi và có thêm trang mới.'],
     ]},
     { id: 'top', icon: '⚙️', title: 'Thanh trên cùng', items: [
+      ['🔔', 'Bật thông báo trên điện thoại và chọn loại tin muốn nhận.', 'Bấm “Bật thông báo trên máy này” → Cho phép. iPhone cần thêm web vào màn hình chính trước. Chọn được: tóm tắt hằng ngày, hằng tuần, nhắc trước hạn, việc mới, việc được giao. Bấm Thoát thì máy đó ngừng nhận tin.'],
       ['❓', 'Mở hướng dẫn này bất cứ lúc nào.', 'Trong hướng dẫn có nút “Xem lại hướng dẫn nhanh” để chạy lại phần giới thiệu từng bước.'],
       ['⟳', 'Tải lại dữ liệu mới nhất.', 'Dữ liệu cũng tự làm mới khi bạn chuyển trang. Bấm khi thấy thông tin chưa cập nhật.'],
       ['🔑', 'Đổi mật khẩu.', 'Nhập mật khẩu hiện tại, mật khẩu mới 2 lần (ít nhất 6 ký tự), bấm Lưu mật khẩu.'],
@@ -1483,7 +1496,7 @@ function helpData(){
       ['Nộp sản phẩm', 'Gửi bài cho Host chấm.', 'Dán link sản phẩm (Drive, Canva, Docs… nhớ mở quyền xem), ghi chú nếu cần, bấm Nộp. Việc chuyển sang “Chờ host chấm”.'],
       ['Nộp lại', 'Sửa link khi bài đang chờ chấm.', 'Bấm Nộp lại, dán link mới. Bài “Cần sửa” cũng nộp lại theo cách này.'],
       ['Mở sản phẩm', 'Mở link bạn đã nộp.', ''],
-      ['📅 Thêm vào lịch', 'Đưa hạn nộp vào Google Calendar của bạn.', 'Hệ thống tự gửi lời mời lịch qua email trong vòng 1 giờ sau khi bạn nhận việc: bấm “Có” để nhận nhắc trước hạn 1 ngày. Chỉ dùng nút này khi không thấy lời mời, để tránh trùng.'],
+      ['📅 Thêm vào lịch', 'Đưa hạn nộp vào Google Calendar của bạn.', 'Bấm nút, Google Calendar mở ra điền sẵn, bấm Lưu. Nếu sau đó hạn thay đổi, bạn cần tự sửa trên lịch.'],
       ['Bỏ nhận', 'Trả việc lại Danh mục cho người khác nhận.', 'Chỉ bỏ nhận được khi việc còn “Đang làm” và lấy từ Danh mục.'],
       ['Ô ghi chú', 'Ô vàng là nhận xét của người chấm; ô xanh ghi “Giờ được tính = giờ × % hoàn thành”.', 'Đọc nhận xét để sửa bài khi bị trả về.'],
     ]},
@@ -1573,6 +1586,7 @@ function tourSteps(){
   ];
   if(r === 'host') st.push({ sel: T('duyet'), t: 'Duyệt', d: 'Chấm % hoàn thành cho bài TNV đã nộp, hoặc trả về để sửa. Số đỏ là số bài đang chờ bạn. Quản lý sẽ duyệt sau.' });
   if(r !== 'tnv') st.push({ sel: T('ql'), t: 'Quản lý', d: r === 'host' ? 'Chia ban, chọn trưởng ban, tạo việc, giao việc và phân bổ giờ trong chương trình bạn làm Host.' : 'Tạo việc, giao việc và phân bổ giờ cho ban bạn làm trưởng ban (đánh dấu ★).' });
+  st.push({ sel: '.top button[title="Thông báo"]', t: 'Thông báo', d: 'Bật thông báo trên điện thoại như app và chọn loại tin muốn nhận: hằng ngày, hằng tuần, sắp đến hạn, việc mới.' });
   st.push({ sel: '.top button[title="Tải lại"]', t: 'Tải lại', d: 'Lấy dữ liệu mới nhất khi thấy thông tin chưa cập nhật.' });
   st.push({ sel: '.top button[title="Đổi mật khẩu"]', t: 'Đổi mật khẩu', d: 'Đổi mật khẩu bất cứ lúc nào. Nút “Thoát” bên cạnh để đăng xuất.' });
   st.push({ sel: '.top button[title="Hướng dẫn"]', t: 'Cần xem lại?', d: 'Bấm ❓ để mở hướng dẫn chi tiết ý nghĩa từng nút của mọi trang, hoặc chạy lại phần giới thiệu này.' });
@@ -1625,6 +1639,74 @@ function maybeTour(){
   if(!LS.get('sachiu_tour_' + B().me.username)) setTimeout(() => { if(!$('#modal').innerHTML) startTour(); }, 700);
 }
 
+// ======================= THÔNG BÁO ĐIỆN THOẠI ===========
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_APP = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+if(PUSH_OK && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
+if('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if(e.data && e.data.tab && S.boot){ closeModal(); go(e.data.tab); } });
+
+const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('Chưa sẵn sàng. Mở web tại sachiu-tnv.vercel.app rồi thử lại.')), 8000))]);
+async function pushSub(){ if(!PUSH_OK || Notification.permission !== 'granted') return null; return (await swReady()).pushManager.getSubscription(); }
+
+async function openNoti(){
+  if(S.viewAs){ toast('Đang xem góc nhìn thành viên, không chỉnh thông báo được', 'err'); return; }
+  LS.set('sachiu_noti_seen', '1'); const dot = $('.ndot'); if(dot) dot.remove();
+  modal('🔔 Thông báo', '<div id="nb"><span class="spin"></span> Đang tải...</div>');
+  try{
+    const sub = await pushSub().catch(() => null);
+    S.noti = await api('pushInfo', { endpoint: sub ? sub.endpoint : '' });
+    notiRender();
+  }catch(e){ if($('#nb')) $('#nb').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+function notiRender(){
+  const box = $('#nb'), n = S.noti; if(!box || !n) return;
+  const c = n.cai_dat;
+  let may;
+  if(IS_IOS && !IS_APP) may = `<div class="note"><b>iPhone / iPad: thêm web vào màn hình chính trước</b><ol class="nsteps"><li>Mở <b>sachiu-tnv.vercel.app</b> bằng Safari</li><li>Bấm nút Chia sẻ <b>⬆︎</b></li><li>Chọn <b>Thêm vào MH chính</b> → Thêm</li><li>Mở SACHIU từ biểu tượng vừa thêm, đăng nhập, bấm 🔔 lần nữa</li></ol><div class="small">Cần iOS 16.4 trở lên.</div></div>`;
+  else if(!PUSH_OK) may = `<div class="note">Trình duyệt này không hỗ trợ thông báo. Hãy mở <b>sachiu-tnv.vercel.app</b> bằng Chrome (Android, máy tính) hoặc Safari (iPhone).</div>`;
+  else if(Notification.permission === 'denied') may = `<div class="note"><b>Máy này đang chặn thông báo của SACHIU.</b><br>Vào cài đặt ứng dụng / trang web trên máy, cho phép Thông báo cho SACHIU, rồi mở lại mục này.</div>`;
+  else if(n.may_nay) may = `<div class="row sb"><span class="badge b-ok">✓ Máy này đang nhận thông báo</span><div class="actions" style="margin:0"><button class="btn sm" onclick="notiTest()">Gửi thử</button><button class="btn sm bad" onclick="notiOff()">Tắt trên máy này</button></div></div>`;
+  else may = `<button class="btn pri" style="width:100%;padding:12px" onclick="notiOn()">Bật thông báo trên máy này</button><p class="small" style="margin:8px 0 0">Bấm xong, chọn <b>Cho phép</b>. Mỗi máy cần bật một lần.${!IS_APP ? ' Android: có thể mở menu ⋮ → <b>Thêm vào màn hình chính</b> để dùng như app.' : ''}</p>`;
+  const tick = (k, t, d) => `<label class="ntick"><input type="checkbox" ${c[k]?'checked':''} onchange="notiSave({${k}:this.checked})"><span><b>${t}</b><small>${d}</small></span></label>`;
+  const sel = (k, list, lab) => `<select class="i" aria-label="${lab}" onchange="notiSave({${k}:isNaN(this.value)?this.value:+this.value})">${list.map(([v, t]) => `<option value="${v}" ${String(c[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select>`;
+  const gio = Array.from({ length: 18 }, (_, i) => [i + 5, (i + 5) + ' giờ']);
+  box.innerHTML = `${may}
+  <h3 class="nh">Bạn muốn nhận tin nào?</h3>
+  <div class="nrow">${tick('ngay', 'Tóm tắt hằng ngày', 'Việc đến hạn và buổi họp trong ngày. Ngày không có gì thì không gửi.')}</div>
+  <div class="nrow"><div class="nlab"><b>Sắp đến hạn</b><small>Nhắc trước khi việc của bạn hết hạn.</small></div>${sel('han', [[0,'Không nhắc'],[1,'Trước 1 ngày'],[2,'Trước 2 ngày'],[3,'Trước 3 ngày']], 'Nhắc trước hạn')}</div>
+  <div class="nrow"><div class="nlab"><b>Có việc mới để nhận</b><small>Nhiều việc cùng lúc gộp thành một tin. Không báo ban đêm (22 giờ – 7 giờ).</small></div>${sel('moi', [['gop','Gộp vào tin hằng ngày'],['ngay','Báo trong vòng 1 giờ'],['tat','Không báo']], 'Báo việc mới')}</div>
+  <div class="nrow"><div class="nlab"><b>Giờ nhận tin hằng ngày</b><small>Dùng cho ba mục trên. Tin có thể đến trễ một chút.</small></div>${sel('gio', gio, 'Giờ nhận tin hằng ngày')}</div>
+  <div class="nrow">${tick('tuan', 'Tóm tắt hằng tuần', 'Việc đến hạn và buổi họp trong 7 ngày tới.')}${c.tuan ? `<div class="nsel">${sel('thu', [[1,'Thứ Hai'],[2,'Thứ Ba'],[3,'Thứ Tư'],[4,'Thứ Năm'],[5,'Thứ Sáu'],[6,'Thứ Bảy'],[7,'Chủ nhật']], 'Ngày trong tuần')}${sel('tuan_gio', gio, 'Giờ nhận tin hằng tuần')}</div>` : ''}</div>
+  <div class="nrow">${tick('giao', 'Việc của riêng tôi', 'Báo ngay khi được giao việc hoặc bài bị trả về cần sửa.')}</div>
+  <p class="small">Thay đổi được lưu ngay và dùng chung cho mọi máy của bạn.</p>`;
+}
+async function notiOn(){
+  try{
+    const q = await Notification.requestPermission();
+    if(q !== 'granted'){ notiRender(); if(q !== 'denied') toast('Bạn chưa chọn Cho phép', 'err'); return; }
+    const reg = await swReady();
+    const key = Uint8Array.from(atob(S.noti.key.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+    const cu = await reg.pushManager.getSubscription(); if(cu) await cu.unsubscribe();
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    S.noti = await api('savePush', { sub: sub.toJSON() });
+    notiRender(); toast('Đã bật thông báo trên máy này');
+  }catch(e){ toast(e.message, 'err'); }
+}
+async function notiOff(){
+  try{
+    const sub = await pushSub();
+    if(sub){ S.noti = await api('removePush', { endpoint: sub.endpoint }); await sub.unsubscribe(); }
+    S.noti.may_nay = false; notiRender(); toast('Đã tắt thông báo trên máy này');
+  }catch(e){ toast(e.message, 'err'); }
+}
+async function notiTest(){ try{ await api('testPush'); toast('Đã gửi, chờ vài giây'); }catch(e){ toast(e.message, 'err'); } }
+async function notiSave(d){
+  const cu = S.noti.cai_dat; S.noti.cai_dat = Object.assign({}, cu, d); if('tuan' in d) notiRender();
+  try{ await api('savePushPrefs', { cai_dat: d }); toast('Đã lưu'); }
+  catch(e){ S.noti.cai_dat = cu; notiRender(); toast(e.message, 'err'); }
+}
+
 // ======================= MODAL ==========================
 function modal(title, body, wide){
   $('#modal').innerHTML = `<div class="mask" onclick="if(event.target===this)closeModal()"><div class="modal ${wide?'wide':''}"><div class="mh"><h2>${title}</h2><button class="x" onclick="closeModal()">×</button></div>${body}</div></div>`;
@@ -1638,6 +1720,7 @@ document.addEventListener('focusout', () => setTimeout(() => {
   if(S.pendingRender && !(document.activeElement && document.activeElement.matches('input,textarea,select'))){ S.pendingRender = false; render(); }
 }, 400));
 window.addEventListener('focus', () => { if(S.boot && Date.now() - S.lastLoad > 60000 && !$('#modal').innerHTML) load(true); });
+{ const t = new URLSearchParams(location.search).get('tab'); if(t){ S.tab = t; history.replaceState(null, '', location.pathname); } } // mở từ thông báo
 if(S.token){
   let c = null; try{ c = JSON.parse(LS.get('sachiu_boot') || 'null'); }catch(e){}
   if(c && c.t === S.token && c.b){ S.boot = c.b; render(); load(true); }
